@@ -13,7 +13,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /bookings/{id} {
-      allow read: if signedIn() && (resource.data.playerId == request.auth.uid || host() || admin());
+      allow read: if signedIn() && (resource.data.playerId == request.auth.uid || resource.data.hostId == request.auth.uid || admin());
       allow write: if false;
     }
     match /hostApplications/{id} {
