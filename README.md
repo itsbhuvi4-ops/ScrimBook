@@ -23,7 +23,7 @@ This is a Firebase-ready project, not a live Firebase deployment. You must creat
 2. Add a Web App and copy its Firebase config.
 3. Enable **Authentication → Sign-in method → Email/Password**.
 4. Create a **Cloud Firestore** database in production mode.
-5. In `public/js/firebase-config.js`, replace all `YOUR_...` values with your Web App config.
+5. In `src/firebase-config.ts`, replace all `YOUR_...` values with your Web App config, then run `npm run build` (which compiles TypeScript for both the frontend and Cloud Functions).
 6. Install Node.js 20+ and Firebase CLI: `npm install -g firebase-tools`.
 
 ## 2. Configure project and admin

@@ -1,8 +1,8 @@
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { setGlobalOptions } = require('firebase-functions/v2');
-const { initializeApp } = require('firebase-admin/app');
-const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { getAuth } = require('firebase-admin/auth');
+import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { setGlobalOptions } from 'firebase-functions/v2';
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
 
 initializeApp();
 setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
@@ -10,7 +10,10 @@ setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
 const db = getFirestore();
 const auth = getAuth();
 
-function clean(value, max = 120) {
+type UserRole = 'player' | 'host' | 'admin';
+type TournamentStatus = 'open' | 'full' | 'closed' | 'cancelled';
+
+function clean(value: unknown, max = 120): string {
   if (typeof value !== 'string') {
     throw new HttpsError('invalid-argument', 'Invalid text field.');
   }
@@ -21,49 +24,56 @@ function clean(value, max = 120) {
   return trimmed;
 }
 
-function num(value, min, max, label, { integer = false } = {}) {
+function num(
+  value: unknown,
+  min: number,
+  max: number,
+  label: string,
+  options: { integer?: boolean } = {}
+): number {
   const n = Number(value);
-  if (!Number.isFinite(n) || n < min || n > max || (integer && !Number.isInteger(n))) {
+  if (!Number.isFinite(n) || n < min || n > max || (options.integer && !Number.isInteger(n))) {
     throw new HttpsError('invalid-argument', `Invalid ${label}.`);
   }
   return n;
 }
 
-function requireUser(req) {
+function requireUser(req: CallableRequest<unknown>): string {
   if (!req.auth) {
     throw new HttpsError('unauthenticated', 'Please sign in first.');
   }
   return req.auth.uid;
 }
 
-function requireAdmin(req) {
+function requireAdmin(req: CallableRequest<unknown>): string {
   const uid = requireUser(req);
-  if (req.auth.token.role !== 'admin') {
+  if (req.auth?.token.role !== 'admin') {
     throw new HttpsError('permission-denied', 'Administrator access required.');
   }
   return uid;
 }
 
-function requireHost(req) {
+function requireHost(req: CallableRequest<unknown>): string {
   const uid = requireUser(req);
-  if (!['host', 'admin'].includes(req.auth.token.role)) {
+  const role = req.auth?.token.role as string | undefined;
+  if (!role || !['host', 'admin'].includes(role)) {
     throw new HttpsError('permission-denied', 'Approved host access required.');
   }
   return uid;
 }
 
-exports.createPlayerProfile = onCall(async (req) => {
+export const createPlayerProfile = onCall<{ displayName?: string }>(async (req) => {
   const uid = requireUser(req);
-  const name = clean(req.data.displayName || req.auth.token.name || req.auth.token.email, 40);
+  const name = clean(req.data?.displayName || req.auth?.token.name || req.auth?.token.email, 40);
   const ref = db.collection('users').doc(uid);
   const snap = await ref.get();
 
   if (!snap.exists) {
     await ref.create({
       uid,
-      email: req.auth.token.email || '',
+      email: req.auth?.token.email || '',
       displayName: name,
-      role: 'player',
+      role: 'player' satisfies UserRole,
       createdAt: FieldValue.serverTimestamp()
     });
   }
@@ -71,13 +81,13 @@ exports.createPlayerProfile = onCall(async (req) => {
   return { ok: true };
 });
 
-exports.syncMyRole = onCall(async (req) => {
+export const syncMyRole = onCall(async (req) => {
   const uid = requireUser(req);
   const emails = (process.env.ADMIN_EMAILS || '')
     .split(',')
     .map((x) => x.trim().toLowerCase())
     .filter(Boolean);
-  const email = (req.auth.token.email || '').toLowerCase();
+  const email = (req.auth?.token.email || '').toLowerCase();
 
   if (!emails.includes(email)) {
     throw new HttpsError(
@@ -86,13 +96,13 @@ exports.syncMyRole = onCall(async (req) => {
     );
   }
 
-  await auth.setCustomUserClaims(uid, { role: 'admin' });
+  await auth.setCustomUserClaims(uid, { role: 'admin' satisfies UserRole });
   await db.collection('users').doc(uid).set(
     {
       uid,
       email,
-      role: 'admin',
-      displayName: req.auth.token.name || email,
+      role: 'admin' satisfies UserRole,
+      displayName: req.auth?.token.name || email,
       updatedAt: FieldValue.serverTimestamp()
     },
     { merge: true }
@@ -101,48 +111,51 @@ exports.syncMyRole = onCall(async (req) => {
   return { ok: true, message: 'Admin role assigned. Sign out and sign in again.' };
 });
 
-exports.applyForHost = onCall(async (req) => {
-  const uid = requireUser(req);
-  const hostName = clean(req.data.hostName, 50);
-  const phone = clean(req.data.phone, 20);
-  const about = clean(req.data.about, 1000);
+export const applyForHost = onCall<{ hostName?: string; phone?: string; about?: string }>(
+  async (req) => {
+    const uid = requireUser(req);
+    const hostName = clean(req.data?.hostName, 50);
+    const phone = clean(req.data?.phone, 20);
+    const about = clean(req.data?.about, 1000);
 
-  const user = await db.collection('users').doc(uid).get();
-  if (user.exists && ['host', 'admin'].includes(user.data().role)) {
-    throw new HttpsError('already-exists', 'Your account already has host access.');
+    const user = await db.collection('users').doc(uid).get();
+    const currentRole = user.data()?.role as UserRole | undefined;
+    if (user.exists && currentRole && ['host', 'admin'].includes(currentRole)) {
+      throw new HttpsError('already-exists', 'Your account already has host access.');
+    }
+
+    const ref = db.collection('hostApplications').doc(uid);
+    const existing = await ref.get();
+    if (existing.exists && existing.data()?.status === 'pending') {
+      throw new HttpsError('already-exists', 'You already have a pending application.');
+    }
+
+    await ref.set({
+      uid,
+      email: req.auth?.token.email || '',
+      hostName,
+      phone,
+      about,
+      status: 'pending',
+      createdAt: FieldValue.serverTimestamp()
+    });
+
+    return { ok: true };
   }
+);
 
-  const ref = db.collection('hostApplications').doc(uid);
-  const existing = await ref.get();
-  if (existing.exists && existing.data().status === 'pending') {
-    throw new HttpsError('already-exists', 'You already have a pending application.');
-  }
-
-  await ref.set({
-    uid,
-    email: req.auth.token.email || '',
-    hostName,
-    phone,
-    about,
-    status: 'pending',
-    createdAt: FieldValue.serverTimestamp()
-  });
-
-  return { ok: true };
-});
-
-exports.approveHost = onCall(async (req) => {
+export const approveHost = onCall<{ applicationId?: string }>(async (req) => {
   requireAdmin(req);
-  const id = clean(req.data.applicationId, 128);
+  const id = clean(req.data?.applicationId, 128);
   const ref = db.collection('hostApplications').doc(id);
 
   const targetUid = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists || snap.data().status !== 'pending') {
+    if (!snap.exists || snap.data()?.status !== 'pending') {
       throw new HttpsError('not-found', 'Pending application not found.');
     }
 
-    const app = snap.data();
+    const app = snap.data() as { uid: string; email: string; hostName: string };
     tx.update(ref, {
       status: 'approved',
       reviewedAt: FieldValue.serverTimestamp()
@@ -153,7 +166,7 @@ exports.approveHost = onCall(async (req) => {
         uid: app.uid,
         email: app.email,
         displayName: app.hostName,
-        role: 'host',
+        role: 'host' satisfies UserRole,
         hostName: app.hostName,
         updatedAt: FieldValue.serverTimestamp()
       },
@@ -163,18 +176,18 @@ exports.approveHost = onCall(async (req) => {
     return app.uid;
   });
 
-  await auth.setCustomUserClaims(targetUid, { role: 'host' });
+  await auth.setCustomUserClaims(targetUid, { role: 'host' satisfies UserRole });
   return { ok: true };
 });
 
-exports.rejectHost = onCall(async (req) => {
+export const rejectHost = onCall<{ applicationId?: string }>(async (req) => {
   requireAdmin(req);
-  const id = clean(req.data.applicationId, 128);
+  const id = clean(req.data?.applicationId, 128);
   const ref = db.collection('hostApplications').doc(id);
 
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists || snap.data().status !== 'pending') {
+    if (!snap.exists || snap.data()?.status !== 'pending') {
       throw new HttpsError('not-found', 'Pending application not found.');
     }
     tx.update(ref, {
@@ -186,7 +199,20 @@ exports.rejectHost = onCall(async (req) => {
   return { ok: true };
 });
 
-exports.createTournament = onCall(async (req) => {
+interface CreateTournamentInput {
+  title?: string;
+  game?: string;
+  mode?: string;
+  map?: string;
+  entryFee?: number;
+  prizePool?: number;
+  maxTeams?: number;
+  playersPerTeam?: number;
+  startAt?: string;
+  rules?: string;
+}
+
+export const createTournament = onCall<CreateTournamentInput>(async (req) => {
   const uid = requireHost(req);
   const d = req.data || {};
 
@@ -196,7 +222,7 @@ exports.createTournament = onCall(async (req) => {
     throw new HttpsError('invalid-argument', 'Unsupported game.');
   }
 
-  const start = new Date(d.startAt);
+  const start = new Date(String(d.startAt || ''));
   if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now()) {
     throw new HttpsError('invalid-argument', 'Start time must be in the future.');
   }
@@ -222,23 +248,27 @@ exports.createTournament = onCall(async (req) => {
     rules: typeof d.rules === 'string' ? d.rules.slice(0, 2000) : '',
     hostId: uid,
     hostName:
-      user.data()?.hostName ||
-      user.data()?.displayName ||
-      req.auth.token.name ||
+      (user.data()?.hostName as string | undefined) ||
+      (user.data()?.displayName as string | undefined) ||
+      req.auth?.token.name ||
       'Community host',
     bookedTeams: 0,
-    status: 'open',
+    status: 'open' satisfies TournamentStatus,
     createdAt: FieldValue.serverTimestamp()
   });
 
   return { ok: true, tournamentId: ref.id };
 });
 
-exports.createBooking = onCall(async (req) => {
+export const createBooking = onCall<{
+  tournamentId?: string;
+  teamName?: string;
+  gameId?: string;
+}>(async (req) => {
   const uid = requireUser(req);
-  const id = clean(req.data.tournamentId, 128);
-  const teamName = clean(req.data.teamName, 40);
-  const gameId = clean(req.data.gameId, 40);
+  const id = clean(req.data?.tournamentId, 128);
+  const teamName = clean(req.data?.teamName, 40);
+  const gameId = clean(req.data?.gameId, 40);
 
   const tRef = db.collection('tournaments').doc(id);
   const bRef = db.collection('bookings').doc();
@@ -249,7 +279,15 @@ exports.createBooking = onCall(async (req) => {
       throw new HttpsError('not-found', 'Tournament not found.');
     }
 
-    const t = tSnap.data();
+    const t = tSnap.data() as {
+      title: string;
+      hostId: string;
+      status: TournamentStatus;
+      bookedTeams: number;
+      maxTeams: number;
+      entryFee: number;
+    };
+
     if (t.status !== 'open' || t.bookedTeams >= t.maxTeams) {
       throw new HttpsError('failed-precondition', 'This tournament is full or closed.');
     }
@@ -271,7 +309,7 @@ exports.createBooking = onCall(async (req) => {
       tournamentTitle: t.title,
       hostId: t.hostId,
       playerId: uid,
-      playerEmail: req.auth.token.email || '',
+      playerEmail: req.auth?.token.email || '',
       teamName,
       gameId,
       status: 'confirmed',
@@ -282,7 +320,7 @@ exports.createBooking = onCall(async (req) => {
     const count = t.bookedTeams + 1;
     tx.update(tRef, {
       bookedTeams: count,
-      status: count >= t.maxTeams ? 'full' : 'open',
+      status: (count >= t.maxTeams ? 'full' : 'open') satisfies TournamentStatus,
       updatedAt: FieldValue.serverTimestamp()
     });
   });
@@ -290,10 +328,13 @@ exports.createBooking = onCall(async (req) => {
   return { ok: true, bookingId: bRef.id };
 });
 
-exports.setTournamentStatus = onCall(async (req) => {
+export const setTournamentStatus = onCall<{
+  tournamentId?: string;
+  status?: string;
+}>(async (req) => {
   const uid = requireHost(req);
-  const id = clean(req.data.tournamentId, 128);
-  const requestedStatus = clean(req.data.status, 20);
+  const id = clean(req.data?.tournamentId, 128);
+  const requestedStatus = clean(req.data?.status, 20);
 
   if (!['open', 'closed', 'cancelled'].includes(requestedStatus)) {
     throw new HttpsError('invalid-argument', 'Invalid tournament status.');
@@ -305,13 +346,15 @@ exports.setTournamentStatus = onCall(async (req) => {
     throw new HttpsError('not-found', 'Tournament not found.');
   }
 
-  const t = snap.data();
-  if (req.auth.token.role !== 'admin' && t.hostId !== uid) {
+  const t = snap.data() as { hostId: string; bookedTeams: number; maxTeams: number };
+  if (req.auth?.token.role !== 'admin' && t.hostId !== uid) {
     throw new HttpsError('permission-denied', 'You can only manage your own tournaments.');
   }
 
-  const nextStatus =
-    requestedStatus === 'open' && t.bookedTeams >= t.maxTeams ? 'full' : requestedStatus;
+  const nextStatus: TournamentStatus =
+    requestedStatus === 'open' && t.bookedTeams >= t.maxTeams
+      ? 'full'
+      : (requestedStatus as TournamentStatus);
 
   await ref.update({
     status: nextStatus,

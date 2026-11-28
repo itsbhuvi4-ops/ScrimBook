@@ -2,12 +2,15 @@
   "name": "scrimbook",
   "private": true,
   "scripts": {
-    "serve": "firebase emulators:start",
-    "deploy": "firebase deploy",
-    "deploy:hosting": "firebase deploy --only hosting",
-    "deploy:backend": "firebase deploy --only functions,firestore"
+    "build": "tsc -p tsconfig.json && npm --prefix functions run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p functions/tsconfig.json --noEmit",
+    "serve": "npm run build && firebase emulators:start",
+    "deploy": "npm run build && firebase deploy",
+    "deploy:hosting": "tsc -p tsconfig.json && firebase deploy --only hosting",
+    "deploy:backend": "npm --prefix functions run build && firebase deploy --only functions,firestore"
   },
   "devDependencies": {
-    "firebase-tools": "^13.29.2"
+    "firebase-tools": "^13.29.2",
+    "typescript": "^5.7.2"
   }
 }
