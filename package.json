@@ -1,0 +1,1 @@
+{"name":"scrimbook","private":true,"scripts":{"deploy":"firebase deploy","deploy:hosting":"firebase deploy --only hosting","deploy:backend":"firebase deploy --only functions,firestore:rules"},"devDependencies":{"firebase-tools":"^13.29.2"}}
