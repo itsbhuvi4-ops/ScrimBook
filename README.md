@@ -60,13 +60,13 @@ Do not put admin credentials or service-account keys in browser code or commit t
 
 ## 4. Local preview
 
-You can open `index.html` directly to view the layout, but Firebase features require the web config and deployed backend. For local hosting, use:
+Serve the app over HTTP for local preview because `public/index.html` loads JavaScript modules. For a local Firebase preview, start the configured Auth, Firestore, Functions, and Hosting emulators:
 
 ```powershell
-firebase emulators:start
+npm run serve
 ```
 
-Configure the Firebase Emulator Suite if you want a fully isolated local development environment.
+Open `http://127.0.0.1:5000`. On `localhost`, `127.0.0.1`, and `[::1]`, the app connects Auth, Firestore, and Functions to their local emulators by default. To deliberately connect a local browser to the live Firebase project, add `?firebaseEmulator=0` to the URL.
 
 ## Collections
 
