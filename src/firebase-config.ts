@@ -1,14 +1,13 @@
 import type { FirebaseConfig } from './types.js';
 
-// Replace these values with your Firebase project's Web App configuration.
-// Firebase Console -> Project settings -> General -> Your apps -> Web app.
+// Firebase Web App configuration for project tnscrims-9950c.
 export const FIREBASE_CONFIG: FirebaseConfig = {
-  apiKey: 'YOUR_API_KEY',
-  authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT_ID.appspot.com',
-  messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-  appId: 'YOUR_APP_ID'
+  apiKey: 'AIzaSyCdjEKrkTsSH4WJOICG5JRpK0cxTmhXoLM',
+  authDomain: 'tnscrims-9950c.firebaseapp.com',
+  projectId: 'tnscrims-9950c',
+  storageBucket: 'tnscrims-9950c.firebasestorage.app',
+  messagingSenderId: '381451866186',
+  appId: '1:381451866186:web:51219a2a4a9a080089d6b3'
 };
 
 window.SCRIMBOOK_FIREBASE_CONFIG = FIREBASE_CONFIG;
