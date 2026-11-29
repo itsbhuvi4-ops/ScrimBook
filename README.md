@@ -15,35 +15,24 @@ A responsive esports scrim booking site for PUBG Mobile and Free Fire. The proje
 
 ## Important before deployment
 
-This is a Firebase-ready project, not a live Firebase deployment. You must create your own Firebase project and add its web configuration. No payment gateway is connected; booking currently records a confirmed reservation but does not collect money. Do not advertise paid entry until a real payment provider and server-side payment verification are integrated.
+The project is configured for Firebase project `tnscrims-9950c`; the `ScrimBook` Web App has been registered and its public Web App config is included. This is not yet a live Firebase deployment. No payment gateway is connected; booking currently records a confirmed reservation but does not collect money. Do not advertise paid entry until a real payment provider and server-side payment verification are integrated.
 
-## 1. Create Firebase project
+## 1. Firebase setup
 
-1. Open https://console.firebase.google.com and create a project.
-2. Add a Web App and copy its Firebase config.
-3. Enable **Authentication → Sign-in method → Email/Password**.
-4. Create a **Cloud Firestore** database in production mode.
-5. In `src/firebase-config.ts`, replace all `YOUR_...` values with your Web App config, then run `npm run build` (which compiles TypeScript for both the frontend and Cloud Functions).
-6. Install Node.js 20+ and Firebase CLI: `npm install -g firebase-tools`.
-
-## 2. Configure project and admin
-
-In PowerShell, from this folder:
+1. In Firebase Console, enable **Authentication → Sign-in method → Email/Password**.
+2. The project has a default Cloud Firestore database. Deploy the repository's Firestore rules and indexes with the project configuration below.
+3. Install Node.js 20+ and Firebase CLI: `npm install -g firebase-tools`.
+4. In PowerShell, from this folder, install dependencies and select the existing Firebase project:
 
 ```powershell
 npm install
-cd functions
-npm install
-cd ..
- Copy-Item .firebaserc.example .firebaserc
-```
-
-Edit `.firebaserc` and replace `YOUR_FIREBASE_PROJECT_ID` with your project ID. Then sign in and select the project:
-
-```powershell
+npm --prefix functions install
+Copy-Item .firebaserc.example .firebaserc
 firebase login
-firebase use YOUR_FIREBASE_PROJECT_ID
+firebase use tnscrims-9950c
 ```
+
+The example Firebase CLI configuration already targets `tnscrims-9950c`. The web app config is in `src/firebase-config.ts`; `npm run build` compiles it to `public/js/firebase-config.js`.
 
 Create `functions/.env` (this file is ignored by Git) with the administrator allow-list:
 
@@ -53,15 +42,15 @@ ADMIN_EMAILS=admin@example.com
 
 Use comma-separated email addresses if you need more than one administrator. Firebase loads this environment file for Functions during deployment/emulation. The `syncMyRole` callable checks this allow-list; it will not grant admin to arbitrary users.
 
-## 3. Deploy
+## 2. Deploy
 
 ```powershell
-firebase deploy
+npm run deploy
 ```
 
-This deploys Firestore rules, Cloud Functions, and Hosting. Cloud Functions deployment may require the Blaze billing plan and enabled billing. Follow Firebase's prompts and review costs before enabling billing.
+This builds the frontend and Cloud Functions, then deploys Firestore rules, Cloud Functions, and Hosting. Cloud Functions deployment may require the Blaze billing plan and enabled billing. Follow Firebase's prompts and review costs before enabling billing.
 
-## 4. First administrator
+## 3. First administrator
 
 1. Register in the website using an email included in the server-side `ADMIN_EMAILS` allow-list.
 2. While signed in as that account, open the browser developer console on your deployed site and run: `firebase.functions("asia-south1").httpsCallable("syncMyRole")().then(console.log).catch(console.error)` (the Firebase compat SDK is exposed as `firebase`). The callable verifies the authenticated email against the server-side allow-list.
@@ -69,7 +58,7 @@ This deploys Firestore rules, Cloud Functions, and Hosting. Cloud Functions depl
 
 Do not put admin credentials or service-account keys in browser code or commit them to source control.
 
-## 5. Local preview
+## 4. Local preview
 
 You can open `index.html` directly to view the layout, but Firebase features require the web config and deployed backend. For local hosting, use:
 
