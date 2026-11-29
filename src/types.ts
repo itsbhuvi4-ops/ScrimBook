@@ -100,6 +100,7 @@ export interface FirebaseCollectionRef<T = Record<string, unknown>> extends Fire
 }
 
 export interface FirebaseAuth {
+  useEmulator(url: string): void;
   onAuthStateChanged(cb: (user: FirebaseUser | null) => void): void;
   createUserWithEmailAndPassword(email: string, password: string): Promise<{ user: FirebaseUser }>;
   signInWithEmailAndPassword(email: string, password: string): Promise<{ user: FirebaseUser }>;
@@ -107,20 +108,25 @@ export interface FirebaseAuth {
 }
 
 export interface FirebaseFirestore {
+  useEmulator(host: string, port: number): void;
   collection<T = Record<string, unknown>>(path: string): FirebaseCollectionRef<T>;
 }
 
 export interface FirebaseFunctions {
+  useEmulator(host: string, port: number): void;
   httpsCallable<TReq = unknown, TRes = unknown>(
     name: string
   ): (data?: TReq) => Promise<{ data: TRes }>;
 }
 
-export interface FirebaseCompatNamespace {
-  initializeApp(config: FirebaseConfig): void;
+export interface FirebaseCompatApp {
   auth(): FirebaseAuth;
   firestore(): FirebaseFirestore;
-  app(): { functions(region: string): FirebaseFunctions };
+  functions(region: string): FirebaseFunctions;
+}
+
+export interface FirebaseCompatNamespace {
+  initializeApp(config: FirebaseConfig, name?: string): FirebaseCompatApp;
 }
 
 declare global {

@@ -1,4 +1,4 @@
-import { FIREBASE_CONFIG } from './firebase-config.js';
+import { FIREBASE_CONFIG, USE_FIREBASE_EMULATORS } from './firebase-config.js';
 import { $, $$, closeModal, dateFmt, esc, getErrorMessage, money, note, setNotice, showModal, withButtonLoading } from './utils.js';
 let auth = null;
 let db = null;
@@ -8,7 +8,7 @@ let userData = null;
 let allTournaments = [];
 let filter = 'All';
 let activePage = 'home';
-const configured = Boolean(FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.includes('YOUR_'));
+const configured = window.location.protocol !== 'file:' && Boolean(FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.includes('YOUR_'));
 function call(name, data) {
     if (!functions) {
         throw new Error('Firebase is not configured. Add your Firebase web config first.');
@@ -737,11 +737,22 @@ function initFirebase() {
         return;
     }
     try {
-        window.firebase.initializeApp(FIREBASE_CONFIG);
-        auth = window.firebase.auth();
-        db = window.firebase.firestore();
-        functions = window.firebase.app().functions('asia-south1');
-        auth.onAuthStateChanged(async (user) => {
+        const firebaseApp = USE_FIREBASE_EMULATORS
+            ? window.firebase.initializeApp(FIREBASE_CONFIG, 'scrimbook-emulator')
+            : window.firebase.initializeApp(FIREBASE_CONFIG);
+        const authClient = firebaseApp.auth();
+        const firestoreClient = firebaseApp.firestore();
+        const functionsClient = firebaseApp.functions('asia-south1');
+        if (USE_FIREBASE_EMULATORS) {
+            authClient.useEmulator('http://127.0.0.1:9099');
+            firestoreClient.useEmulator('127.0.0.1', 8080);
+            functionsClient.useEmulator('127.0.0.1', 5001);
+            console.info('Using local Firebase emulators.');
+        }
+        auth = authClient;
+        db = firestoreClient;
+        functions = functionsClient;
+        authClient.onAuthStateChanged(async (user) => {
             currentUser = user;
             userData = null;
             if (user) {
